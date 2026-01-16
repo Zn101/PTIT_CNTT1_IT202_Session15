@@ -66,29 +66,29 @@ INSERT INTO Grades (StudentID, SubjectID, Score) VALUES
 
 -- END of File
 
-delimiter $$
+DELIMITER $$
 
 -- Câu 1 (Trigger - 2đ)
 CREATE TRIGGER tg_CheckScore
-AFTER insert on Grades
-for each row
+BEFORE INSERT ON Grades
+FOR EACH ROW
 BEGIN
-IF NEW.NEWScore < 0 then
-set NEW.NEWScore = 0;
-elseIF NEW.NEWScore > 10 then
-set NEW.NEWScore = 10;
-END IF;
+    IF NEW.Score < 0 THEN
+        SET NEW.Score = 0;
+    ELSEIF NEW.Score > 10 THEN
+        SET NEW.Score = 10;
+    END IF;
 END$$
 
 -- Câu 3 (Trigger - 1.5đ)
 CREATE TRIGGER tg_LogGradeUpdate
-AFTER update on Grades
-for each row
+AFTER UPDATE ON Grades
+FOR EACH ROW
 BEGIN
-IF OLD.Score <> NEW.Score then
-insert into GradeLog (StudentID, OLDScore, NEWScore, ChangeDate)
-values (OLD.StudentID, OLD.OLDScore, NEW.NEWScore, NOW());
-END IF;
+    IF OLD.Score <> NEW.Score THEN
+        INSERT INTO GradeLog (StudentID, OLDScore, NEWScore, ChangeDate)
+        VALUES (OLD.StudentID, OLD.Score, NEW.Score, NOW());
+    END IF;
 END$$
 
 -- Câu 5 (Trigger nâng cao - 1.5đ)
@@ -96,43 +96,51 @@ CREATE TRIGGER tg_BeforeUpdateGrade
 BEFORE UPDATE ON Grades
 FOR EACH ROW
 BEGIN
-IF OLD.Score >= 4.0 THEN
-SIGNAL SQLSTATE '45000' 
-END IF;
-END //
-delimiter ;
+    IF OLD.Score >= 4.0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Khong duoc cap nhat diem da dau';
+    END IF;
+END$$
 
-delimiter $$
+DELIMITER ;
+
 -- Câu 2 (Transaction - 2đ)
-BEGIN TRANSACTION;
-BEGIN
+START TRANSACTION;
+
 INSERT INTO Students (StudentID, FullName)
 VALUES ('SV02', 'Ha Bich Ngoc');
+
 UPDATE Students
 SET TotalDebt = 5000000
 WHERE StudentID = 'SV02';
-COMMIT TRANSACTION;
-END
+
+COMMIT;
+
+DELIMITER $$
 
 -- Câu 4 (Transaction & Procedure cơ bản - 1.5đ)
-
 CREATE PROCEDURE sp_PayTuition()
 BEGIN
-DECLARE current_debt DECIMAL(10,2);
-START TRANSACTION;
-UPDATE Students 
-SET TotalDebt = TotalDebt - 2000000 
-WHERE StudentID = 'SV01';
-SELECT TotalDebt INTO current_debt 
-FROM Students 
-WHERE StudentID = 'SV01';
-IF current_debt < 0 THEN
-	ROLLBACK;
-	SELECT 'Lỗi: Số tiền đóng vượt quá dư nợ. Giao dịch đã bị hủy.' AS Message;
-ELSE
-	COMMIT;
-	SELECT 'Thành công: Đã đóng 2,000,000 cho sinh viên SV01.' AS Message;
-END IF;
-END
-delimiter ;
+    DECLARE current_debt DECIMAL(10,2);
+
+    START TRANSACTION;
+
+    UPDATE Students 
+    SET TotalDebt = TotalDebt - 2000000 
+    WHERE StudentID = 'SV01';
+
+    SELECT TotalDebt INTO current_debt 
+    FROM Students 
+    WHERE StudentID = 'SV01';
+
+    IF current_debt < 0 THEN
+        ROLLBACK;
+        SELECT 'Lỗi: Số tiền đóng vượt quá dư nợ. Giao dịch đã bị hủy.' AS Message;
+    ELSE
+        COMMIT;
+        SELECT 'Thành công: Đã đóng 2,000,000 cho sinh viên SV01.' AS Message;
+    END IF;
+END$$
+
+DELIMITER ;
 
