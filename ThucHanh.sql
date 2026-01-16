@@ -1,0 +1,138 @@
+/*
+ * DATABASE SETUP - SESSION 15 EXAM
+ * Database: StudentManagement
+ */
+
+DROP DATABASE IF EXISTS StudentManagement;
+CREATE DATABASE StudentManagement;
+USE StudentManagement;
+
+-- =============================================
+-- 1. TABLE STRUCTURE
+-- =============================================
+
+-- Table: Students
+CREATE TABLE Students (
+    StudentID CHAR(5) PRIMARY KEY,
+    FullName VARCHAR(50) NOT NULL,
+    TotalDebt DECIMAL(10,2) DEFAULT 0
+);
+
+-- Table: Subjects
+CREATE TABLE Subjects (
+    SubjectID CHAR(5) PRIMARY KEY,
+    SubjectName VARCHAR(50) NOT NULL,
+    Credits INT CHECK (Credits > 0)
+);
+
+-- Table: Grades
+CREATE TABLE Grades (
+    StudentID CHAR(5),
+    SubjectID CHAR(5),
+    Score DECIMAL(4,2) CHECK (Score BETWEEN 0 AND 10),
+    PRIMARY KEY (StudentID, SubjectID),
+    CONSTRAINT FK_Grades_Students FOREIGN KEY (StudentID) REFERENCES Students(StudentID),
+    CONSTRAINT FK_Grades_Subjects FOREIGN KEY (SubjectID) REFERENCES Subjects(SubjectID)
+);
+
+-- Table: GradeLog
+CREATE TABLE GradeLog (
+    LogID INT PRIMARY KEY AUTO_INCREMENT,
+    StudentID CHAR(5),
+    OLDScore DECIMAL(4,2),
+    NEWScore DECIMAL(4,2),
+    ChangeDate DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- =============================================
+-- 2. SEED DATA
+-- =============================================
+
+-- Insert Students
+INSERT INTO Students (StudentID, FullName, TotalDebt) VALUES 
+('SV01', 'Ho Khanh Linh', 5000000),
+('SV03', 'Tran Thi Khanh Huyen', 0);
+
+-- Insert Subjects
+INSERT INTO Subjects (SubjectID, SubjectName, Credits) VALUES 
+('SB01', 'Co so du lieu', 3),
+('SB02', 'Lap trinh Java', 4),
+('SB03', 'Lap trinh C', 3);
+
+-- Insert Grades
+INSERT INTO Grades (StudentID, SubjectID, Score) VALUES 
+('SV01', 'SB01', 8.5), -- Passed
+('SV03', 'SB02', 3.0); -- Failed
+
+-- END of File
+
+delimiter $$
+
+-- Câu 1 (Trigger - 2đ)
+CREATE TRIGGER tg_CheckScore
+AFTER insert on Grades
+for each row
+BEGIN
+IF NEW.NEWScore < 0 then
+set NEW.NEWScore = 0;
+elseIF NEW.NEWScore > 10 then
+set NEW.NEWScore = 10;
+END IF;
+END$$
+
+-- Câu 3 (Trigger - 1.5đ)
+CREATE TRIGGER tg_LogGradeUpdate
+AFTER update on Grades
+for each row
+BEGIN
+IF OLD.Score <> NEW.Score then
+insert into GradeLog (StudentID, OLDScore, NEWScore, ChangeDate)
+values (OLD.StudentID, OLD.OLDScore, NEW.NEWScore, NOW());
+END IF;
+END$$
+
+-- Câu 5 (Trigger nâng cao - 1.5đ)
+CREATE TRIGGER tg_BeforeUpdateGrade
+BEFORE UPDATE ON Grades
+FOR EACH ROW
+BEGIN
+IF OLD.Score >= 4.0 THEN
+SIGNAL SQLSTATE '45000' 
+END IF;
+END //
+delimiter ;
+
+delimiter $$
+-- Câu 2 (Transaction - 2đ)
+BEGIN TRANSACTION;
+BEGIN
+INSERT INTO Students (StudentID, FullName)
+VALUES ('SV02', 'Ha Bich Ngoc');
+UPDATE Students
+SET TotalDebt = 5000000
+WHERE StudentID = 'SV02';
+COMMIT TRANSACTION;
+END
+
+-- Câu 4 (Transaction & Procedure cơ bản - 1.5đ)
+
+CREATE PROCEDURE sp_PayTuition()
+BEGIN
+DECLARE current_debt DECIMAL(10,2);
+START TRANSACTION;
+UPDATE Students 
+SET TotalDebt = TotalDebt - 2000000 
+WHERE StudentID = 'SV01';
+SELECT TotalDebt INTO current_debt 
+FROM Students 
+WHERE StudentID = 'SV01';
+IF current_debt < 0 THEN
+	ROLLBACK;
+	SELECT 'Lỗi: Số tiền đóng vượt quá dư nợ. Giao dịch đã bị hủy.' AS Message;
+ELSE
+	COMMIT;
+	SELECT 'Thành công: Đã đóng 2,000,000 cho sinh viên SV01.' AS Message;
+END IF;
+END
+delimiter ;
+
